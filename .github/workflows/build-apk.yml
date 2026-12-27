@@ -1,0 +1,62 @@
+
+name: Build Harvest and Home APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Locate Android SDK Manager
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDK_MANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+
+          if [ ! -x "$SDK_MANAGER" ]; then
+            SDK_MANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)
+          fi
+
+          test -x "$SDK_MANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "SDK_MANAGER=$SDK_MANAGER" >> "$GITHUB_ENV"
+
+      - name: Accept Android licenses
+        run: |
+          yes | "$SDK_MANAGER" --licenses || {
+            status=${PIPESTATUS[1]}
+            exit "$status"
+          }
+
+      - name: Install Android SDK 35
+        run: |
+          "$SDK_MANAGER" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Extract Android project
+        run: |
+          unzip -q newandroid.zip -d project
+          chmod +x project/HarvestAndHome/gradlew
+
+      - name: Build APK
+        working-directory: project/HarvestAndHome
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HarvestAndHome-v1.8.0-APK
+          path: project/HarvestAndHome/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
